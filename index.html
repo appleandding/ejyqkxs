@@ -499,7 +499,7 @@
                 <div style="font-weight:600; font-size:0.88rem; margin-bottom:6px;">📖 1. 小说导入与书架管理</div>
                 <div style="color:var(--text-sub); font-size:0.8rem; line-height:1.6;">
                     • <b>导入小说</b>：首页右上角点击「+」，输入书名、作者，支持选择封面（不选则自动以书名生成极简封面），点击导入 TXT 文件。<br>
-                    • <b>超大长篇自动分章</b>：支持几百万字小说分段处理（每 20 万字智能分卷并实时展示进度条），杜绝卡顿死锁。<br>
+                    • <b>超大长篇自动分章</b>：支持几百万字小说分段处理（每 5 万字智能分卷并实时展示进度条），杜绝卡顿死锁。<br>
                     • <b>分组与长按管理</b>：左侧栏可点击「创建分组」；长按任意书籍可弹出菜单进行「移动分组」或「删除小说」。
                 </div>
             </div>
@@ -798,7 +798,7 @@
                 if (!textContent) return [];
                 const cleanText = textContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
                 const totalLen = cleanText.length;
-                const targetChunkSize = 200000; // 每20万字算一章
+                const targetChunkSize = 50000; // 每 5 万字算一章
                 const chapters = [];
 
                 let startIndex = 0;
@@ -811,7 +811,7 @@
                     } else {
                         // 寻找最近的换行符切断，防止腰斩句子
                         const nextNewline = cleanText.indexOf('\n', endIndex);
-                        if (nextNewline !== -1 && (nextNewline - endIndex < 5000)) {
+                        if (nextNewline !== -1 && (nextNewline - endIndex < 3000)) {
                             endIndex = nextNewline + 1;
                         }
                     }
@@ -820,7 +820,7 @@
                     const lines = chunkRaw.split('\n').map(l => l.trim()).filter(Boolean);
                     
                     chapters.push({
-                        title: `第 ${chapterIndex} 卷/大章 (约 ${Math.round(chunkRaw.length / 10000)} 万字)`,
+                        title: `第 ${chapterIndex} 卷/章 (约 ${(chunkRaw.length / 10000).toFixed(1)} 万字)`,
                         content: lines
                     });
 
