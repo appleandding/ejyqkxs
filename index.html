@@ -499,7 +499,7 @@
                 <div style="font-weight:600; font-size:0.88rem; margin-bottom:6px;">📖 1. 小说导入与书架管理</div>
                 <div style="color:var(--text-sub); font-size:0.8rem; line-height:1.6;">
                     • <b>导入小说</b>：首页右上角点击「+」，输入书名、作者，支持选择封面（不选则自动以书名生成极简封面），点击导入 TXT 文件。<br>
-                    • <b>超大长篇自动分章</b>：支持几百万字小说分段处理（每 5 万字智能分卷并实时展示进度条），杜绝卡顿死锁。<br>
+                    • <b>超大长篇自动分章</b>：支持几百万字小说分段处理（选择字数智能分卷并实时展示进度条），杜绝卡顿死锁。<br>
                     • <b>分组与长按管理</b>：左侧栏可点击「创建分组」；长按任意书籍可弹出菜单进行「移动分组」或「删除小说」。
                 </div>
             </div>
@@ -580,7 +580,7 @@
 
     <!-- ================= 页面 10：小说阅读器 (统一左上角返回) ================= -->
     <div class="page-view" id="page-reader">
-        <div id="reader-bg-layer" style="position:absolute; inset:-30px; z-index:0; background-size:cover; background-position:center; filter:blur(0px); pointer-events:none;"></div>
+        <div id="reader-bg-layer" style="position:absolute; inset:-30px; z-index:0; background-size:cover; background-position:center; filter:blur(0px); -webkit-transform:translate3d(0,0,0); transform:translate3d(0,0,0); will-change:filter; pointer-events:none;"></div>
         <div class="reader-toggle-trigger trigger-top" id="btn-trigger-top"><svg class="svg-icon" style="width:14px;height:14px" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg></div>
         <header class="reader-bar reader-header" id="reader-header">
             <button class="nav-btn" id="btn-close-reader"><svg class="svg-icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
@@ -602,7 +602,48 @@
         </footer>
     </div>
 
-    <!-- 实时分章进度弹窗 -->
+    <!-- 弹窗：选择分章规格与字数预算 -->
+    <div class="modal-overlay" id="modal-split-options" style="z-index: 1500;">
+        <div class="modal-box" style="max-width: 360px;">
+            <div class="modal-header">
+                <div class="modal-title">小说分章设置</div>
+                <button class="modal-close" id="btn-close-split-opt"><svg class="svg-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
+            
+            <div style="background: var(--bg-hover); padding: 10px 12px; border-radius: var(--radius-m); font-size: 0.84rem; color: var(--text-main); margin-bottom: 14px;">
+                本书总字数：<b id="split-total-wan" style="font-size: 1rem;">0</b> 万字 (<span id="split-total-chars" style="color: var(--text-sub);">0</span> 字)
+            </div>
+
+            <div class="form-group" style="font-size: 0.85rem; color: var(--text-main);">
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; cursor:pointer;">
+                    <input type="radio" name="split-size-opt" value="5200"> 5200 字分章
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; cursor:pointer;">
+                    <input type="radio" name="split-size-opt" value="12000" checked> 1.2 万字分章 (推荐)
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; cursor:pointer;">
+                    <input type="radio" name="split-size-opt" value="50000"> 5 万字分章
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; cursor:pointer;">
+                    <input type="radio" name="split-size-opt" value="200000"> 20 万字分章
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                    <input type="radio" name="split-size-opt" value="custom"> 自定义字数分章
+                </label>
+            </div>
+
+            <!-- 自定义字数输入框 -->
+            <div id="split-custom-input-box" style="display:none; margin-bottom:14px;">
+                <input type="number" class="form-input" id="input-custom-split-size" placeholder="请输入每章字数 (如: 8000)" value="8000">
+            </div>
+
+            <div style="background: var(--bg-card); border: 1px dashed var(--btn-border); padding: 10px 12px; border-radius: var(--radius-m); font-size: 0.82rem; color: var(--text-main); margin-bottom: 12px; text-align: center;">
+                预计将拆分为：<b id="split-preview-chapters" style="font-size: 1.1rem; color: var(--text-main);">0</b> 章/卷
+            </div>
+
+            <button class="btn-primary" id="btn-confirm-start-parse">确认分章并载入书架</button>
+        </div>
+    </div>
     <div class="modal-overlay" id="modal-parse-progress" style="z-index: 2000;">
         <div class="modal-box" style="text-align: center; max-width: 300px;">
             <div class="modal-title" style="margin-bottom: 12px;">正在解析超长篇小说</div>
@@ -794,11 +835,11 @@
                 });
             },
 
-            async parseLargeTxtToChapters(textContent, onProgress) {
+            async parseLargeTxtToChapters(textContent, chunkSize, onProgress) {
                 if (!textContent) return [];
                 const cleanText = textContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
                 const totalLen = cleanText.length;
-                const targetChunkSize = 50000; // 每 5 万字算一章
+                const targetChunkSize = parseInt(chunkSize) || 12000; // 默认1.2万字
                 const chapters = [];
 
                 let startIndex = 0;
@@ -809,9 +850,9 @@
                     if (endIndex >= totalLen) {
                         endIndex = totalLen;
                     } else {
-                        // 寻找最近的换行符切断，防止腰斩句子
+                        // 寻找最近换行符切断，避免句子被生硬劈开
                         const nextNewline = cleanText.indexOf('\n', endIndex);
-                        if (nextNewline !== -1 && (nextNewline - endIndex < 3000)) {
+                        if (nextNewline !== -1 && (nextNewline - endIndex < 1500)) {
                             endIndex = nextNewline + 1;
                         }
                     }
@@ -819,20 +860,22 @@
                     const chunkRaw = cleanText.substring(startIndex, endIndex);
                     const lines = chunkRaw.split('\n').map(l => l.trim()).filter(Boolean);
                     
+                    const wordCountWan = (chunkRaw.length / 10000).toFixed(1);
+                    const titleWordStr = chunkRaw.length >= 10000 ? `${wordCountWan} 万字` : `${chunkRaw.length} 字`;
+                    
                     chapters.push({
-                        title: `第 ${chapterIndex} 卷/章 (约 ${(chunkRaw.length / 10000).toFixed(1)} 万字)`,
+                        title: `第 ${chapterIndex} 章/卷 (约 ${titleWordStr})`,
                         content: lines
                     });
 
                     startIndex = endIndex;
                     chapterIndex++;
 
-                    // 实时汇报进度并让出线程防止界面卡死
                     if (onProgress) {
                         const percent = Math.min(100, Math.round((startIndex / totalLen) * 100));
                         const parsedWan = (startIndex / 10000).toFixed(1);
                         onProgress(chapterIndex - 1, parsedWan, percent);
-                        await new Promise(r => setTimeout(r, 20));
+                        await new Promise(r => setTimeout(r, 12));
                     }
                 }
 
@@ -1045,16 +1088,38 @@
                         const badge = document.createElement('span');
                         badge.className = 'comment-badge';
                         badge.innerHTML = `<svg class="svg-icon" style="width:11px;height:11px" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> ${commentData.list.length}`;
-                        badge.onclick = (e) => { e.stopPropagation(); app.openCommentDrawer(paraId, paraText); };
                         p.appendChild(badge);
                     }
-
-                    p.addEventListener('mouseup', () => this.handleTextSelection(p, paraText));
-                    p.addEventListener('touchend', () => this.handleTextSelection(p, paraText));
                     fragment.appendChild(p);
                 });
 
                 body.appendChild(fragment);
+
+                // iOS 内存优化：统一由父容器委托监听，杜绝内存溢出
+                if (!this._hasBoundReaderEvents) {
+                    this._hasBoundReaderEvents = true;
+                    body.addEventListener('touchend', (e) => {
+                        const p = e.target.closest('p.reader-paragraph');
+                        if (p) this.handleTextSelection(p, p.innerText);
+                    });
+                    body.addEventListener('mouseup', (e) => {
+                        const p = e.target.closest('p.reader-paragraph');
+                        if (p) this.handleTextSelection(p, p.innerText);
+                    });
+                    body.addEventListener('click', (e) => {
+                        const badge = e.target.closest('.comment-badge');
+                        if (badge) {
+                            e.stopPropagation();
+                            const p = badge.closest('p.reader-paragraph');
+                            if (p) {
+                                const pIdx = p.dataset.paraIndex;
+                                const paraId = `${this.currentBook.id}_${this.currentChapterIndex}_${pIdx}`;
+                                this.openCommentDrawer(paraId, p.innerText);
+                            }
+                        }
+                    });
+                }
+
                 this.currentBook.lastReadChapterIndex = this.currentChapterIndex;
                 dbManager.saveItem('books', this.currentBook);
             }
@@ -1118,39 +1183,102 @@
                     if (e.target.files[0]) document.getElementById('txt-file-tip').innerText = `已选小说: ${e.target.files[0].name}`;
                 };
 
+                // 缓存待导入的数据
+                let pendingImportData = null;
+
                 document.getElementById('btn-save-book').onclick = async () => {
                     const title = document.getElementById('import-title').value.trim();
                     const author = document.getElementById('import-author').value.trim();
                     const txtFile = document.getElementById('file-txt').files[0];
-                    if (!title || !txtFile) { showToast('请填写小说名字并导入 TXT'); return; }
+                    if (!title || !txtFile) { showToast('请填写小说名字并选择 TXT 文件'); return; }
 
+                    showToast('正在读取文件字数...');
+                    const rawText = await Parsers.readTextFile(txtFile);
+                    if (!rawText || rawText.length === 0) {
+                        showToast('TXT 文件内容为空或读取失败');
+                        return;
+                    }
+
+                    let cover = '';
+                    if (document.getElementById('file-cover').files[0]) {
+                        cover = await Parsers.fileToDataURL(document.getElementById('file-cover').files[0]);
+                    }
+
+                    pendingImportData = { title, author, cover, rawText };
+
+                    // 打开分章规格选择弹窗
+                    modalImp.style.display = 'none';
+                    const splitModal = document.getElementById('modal-split-options');
+                    splitModal.style.display = 'flex';
+
+                    const totalChars = rawText.length;
+                    const totalWan = (totalChars / 10000).toFixed(1);
+                    document.getElementById('split-total-wan').innerText = totalWan;
+                    document.getElementById('split-total-chars').innerText = totalChars.toLocaleString();
+
+                    // 计算并更新预计拆分章节数
+                    const updatePreviewChapters = () => {
+                        let selectedVal = document.querySelector('input[name="split-size-opt"]:checked').value;
+                        let size = selectedVal === 'custom' 
+                            ? (parseInt(document.getElementById('input-custom-split-size').value) || 12000)
+                            : parseInt(selectedVal);
+                        
+                        let estimatedChapters = Math.max(1, Math.ceil(totalChars / size));
+                        document.getElementById('split-preview-chapters').innerText = estimatedChapters;
+                    };
+
+                    updatePreviewChapters();
+
+                    // 监听选项切换
+                    document.querySelectorAll('input[name="split-size-opt"]').forEach(radio => {
+                        radio.onchange = () => {
+                            const isCustom = radio.value === 'custom';
+                            document.getElementById('split-custom-input-box').style.display = isCustom ? 'block' : 'none';
+                            updatePreviewChapters();
+                        };
+                    });
+
+                    document.getElementById('input-custom-split-size').oninput = updatePreviewChapters;
+                };
+
+                // 关闭分章选项弹窗
+                document.getElementById('btn-close-split-opt').onclick = () => {
+                    document.getElementById('modal-split-options').style.display = 'none';
+                };
+
+                // 确认分章并开始解析
+                document.getElementById('btn-confirm-start-parse').onclick = async () => {
+                    if (!pendingImportData) return;
+
+                    const splitModal = document.getElementById('modal-split-options');
                     const progressModal = document.getElementById('modal-parse-progress');
                     const progressText = document.getElementById('parse-progress-text');
                     const progressBar = document.getElementById('parse-progress-bar');
 
-                    modalImp.style.display = 'none';
+                    let selectedVal = document.querySelector('input[name="split-size-opt"]:checked').value;
+                    let targetChunkSize = selectedVal === 'custom' 
+                        ? (parseInt(document.getElementById('input-custom-split-size').value) || 12000)
+                        : parseInt(selectedVal);
+
+                    splitModal.style.display = 'none';
                     progressModal.style.display = 'flex';
                     progressBar.style.width = '0%';
 
                     try {
-                        let cover = '';
-                        if (document.getElementById('file-cover').files[0]) {
-                            cover = await Parsers.fileToDataURL(document.getElementById('file-cover').files[0]);
-                        }
-
-                        const rawText = await Parsers.readTextFile(txtFile);
-                        
-                        // 20万字实时进度解析
-                        const chapters = await Parsers.parseLargeTxtToChapters(rawText, (chCount, wanCount, pct) => {
-                            progressText.innerText = `已分到：第 ${chCount} 章 (已处理 ${wanCount} 万字)`;
-                            progressBar.style.width = pct + '%';
-                        });
+                        const chapters = await Parsers.parseLargeTxtToChapters(
+                            pendingImportData.rawText, 
+                            targetChunkSize, 
+                            (chCount, wanCount, pct) => {
+                                progressText.innerText = `正在分章：已处理至第 ${chCount} 章 (${wanCount}万字)`;
+                                progressBar.style.width = pct + '%';
+                            }
+                        );
 
                         await dbManager.saveItem('books', {
                             id: 'book_' + Date.now(),
-                            title,
-                            author: author || '未知作者',
-                            cover,
+                            title: pendingImportData.title,
+                            author: pendingImportData.author || '未知作者',
+                            cover: pendingImportData.cover,
                             chapters,
                             categoryId: 'all',
                             lastReadChapterIndex: 0
@@ -1163,13 +1291,13 @@
                         document.getElementById('txt-file-tip').innerText = '导入小说 TXT 文件';
                         document.getElementById('cover-text-tip').innerText = '点击选择封面图片 (PNG/JPG)';
 
+                        pendingImportData = null;
                         progressModal.style.display = 'none';
-                        showToast(`解析完成，共生成 ${chapters.length} 卷/章！`);
+                        showToast(`已成功载入书架！共分成 ${chapters.length} 卷/章`);
                         this.loadBookshelf();
                     } catch (err) {
                         progressModal.style.display = 'none';
-                        showToast('导入失败: ' + err.message);
-                        console.error(err);
+                        showToast('导入分章失败: ' + err.message);
                     }
                 };
 
